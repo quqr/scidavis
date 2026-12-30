@@ -1,0 +1,49 @@
+name: Build EXE
+
+on:
+  push:
+    branches:
+      - ci-build-check
+  workflow_dispatch:
+
+jobs:
+  windows-exe:
+    name: Windows x64 EXE (MSVC + Qt 5.15.2)
+    runs-on: windows-2022
+    env:
+      VCPKG_ROOT: C:\vcpkg
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          submodules: true
+
+      - name: Install Qt
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: 5.15.2
+          cache: true
+
+      - name: Install VCPKG packages
+        run: |
+          Add-Content ${{ env.VCPKG_ROOT }}\triplets\x64-windows.cmake "set(VCPKG_BUILD_TYPE release)"
+          ${{ env.VCPKG_ROOT }}\vcpkg install zlib gsl muparser opengl gl2ps --triplet x64-windows
+
+      - name: Configure
+        run: |
+          mkdir build; cd build
+          cmake .. -DCMAKE_TOOLCHAIN_FILE=${{ env.VCPKG_ROOT }}\scripts\buildsystems\vcpkg.cmake `
+            -DORIGIN_IMPORT=ON -DSCRIPTING_PYTHON=OFF -DBUILD_TESTS=OFF
+
+      - name: Build
+        run: cmake --build build --config Release -- -maxCpuCount
+
+      - name: Upload EXE
+        uses: actions/upload-artifact@v4
+        with:
+          name: scidavis-windows-x64
+          path: |
+            build/scidavis/Release/scidavis.exe
+            build/fitPlugins/*/Release/*.dll
+          if-no-files-found: error
